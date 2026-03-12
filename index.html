@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PACE Dashboard — Sales Analytics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ── CSS VARIABLES ───────────────────────────────────────── */
+:root {
+  --bg:       #f0f2f8;
+  --surf:     #ffffff;
+  --surf2:    #f5f6fb;
+  --surf3:    #eceef6;
+  --bdr:      #e2e5f0;
+  --bdr2:     #d0d4e8;
+  --txt:      #1a1d2e;
+  --txt2:     #4a5070;
+  --txt3:     #9098bb;
+  --blue:     #2563eb;
+  --blue-d:   rgba(37,99,235,.08);
+  --amber:    #c07700;
+  --amber-d:  rgba(192,119,0,.1);
+  --green:    #047857;
+  --green-d:  rgba(4,120,87,.1);
+  --red:      #c8192b;
+  --red-d:    rgba(200,25,43,.1);
+  --purple:   #6d28d9;
+  --purple-d: rgba(109,40,217,.1);
+  --sw: 272px;
+  --hh: 54px;
+}
+
+/* ── RESET ───────────────────────────────────────────────── */
+*,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Outfit', sans-serif;
+  background: var(--bg);
+  color: var(--txt);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── HEADER ──────────────────────────────────────────────── */
+.hdr {
+  position: fixed; top:0; left:0; right:0;
+  height: var(--hh);
+  background: var(--surf);
+  border-bottom: 1px solid var(--bdr);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 22px;
+  z-index: 200;
+  backdrop-filter: blur(12px);
+}
+.hdr-l { display:flex; align-items:center; gap:12px; }
+.hdr-logo {
+  width:30px; height:30px;
+  background: linear-gradient(135deg, var(--blue), #7c4dff);
+  border-radius: 8px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:13px; font-weight:700; color:#fff;
+  box-shadow: 0 4px 14px rgba(37,99,235,.25);
+}
+.hdr-title { font-size:15px; font-weight:600; letter-spacing:-.02em; }
+.hdr-chip {
+  font-size:10px; font-weight:600; color:var(--txt3);
+  background:var(--surf3); border:1px solid var(--bdr2);
+  border-radius:20px; padding:2px 9px; letter-spacing:.06em;
+  text-transform:uppercase;
+}
+.hdr-r { display:flex; align-items:center; gap:14px; }
+.hdr-date {
+  font-family:'DM Mono',monospace;
+  font-size:11px; color:var(--txt3);
+}
+.live-dot {
+  width:7px; height:7px; border-radius:50%;
+  background:#10b981;
+  box-shadow:0 0 6px rgba(16,185,129,.5);
+  animation: blink 2.2s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ── SIDEBAR ─────────────────────────────────────────────── */
+.sb {
+  position: fixed; left:0; top:var(--hh);
+  width: var(--sw);
+  height: calc(100vh - var(--hh));
+  background: var(--surf);
+  border-right: 1px solid var(--bdr);
+  overflow-y: auto; overflow-x: hidden;
+  padding: 18px 14px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bdr2) transparent;
+}
+.sb::-webkit-scrollbar { width:3px; }
+.sb::-webkit-scrollbar-thumb { background:var(--bdr2); border-radius:2px; }
+
+.fl { font-size:9.5px; font-weight:700; color:var(--txt3);
+      letter-spacing:.12em; text-transform:uppercase;
+      margin-bottom:7px; padding:0 3px; }
+
+/* Styled select */
+.fsel {
+  width:100%;
+  background: var(--surf2);
+  border: 1px solid var(--bdr2);
+  border-radius: 8px;
+  color: var(--txt);
+  font-family:'Outfit',sans-serif; font-size:13px;
+  padding: 8px 30px 8px 11px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%23484870' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.fsel:focus { outline:none; border-color:var(--blue); background-color:rgba(79,142,247,.06); }
+.fsel option { background:#ffffff; }
+
+/* Toggle row */
+.tog-row {
+  display:flex; align-items:center; gap:10px;
+  padding: 9px 10px;
+  background: var(--surf2);
+  border: 1px solid var(--bdr2);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.tog-row:hover { border-color:var(--blue); background:var(--blue-d); }
+
+/* Toggle switch */
+.tsw { position:relative; width:32px; height:18px; flex-shrink:0; }
+.tsw input { position:absolute; opacity:0; width:0; height:0; }
+.tsw span {
+  display:block; position:absolute; inset:0;
+  background:var(--bdr2); border-radius:9px;
+  transition:background .2s; cursor:pointer;
+}
+.tsw span::after {
+  content:'';
+  position:absolute; top:3px; left:3px;
+  width:12px; height:12px; border-radius:50%;
+  background:var(--txt3);
+  transition:transform .2s, background .2s;
+}
+.tsw input:checked + span { background:var(--blue); }
+.tsw input:checked + span::after { transform:translateX(14px); background:#fff; }
+.tog-text { line-height:1; }
+.tog-text b { display:block; font-size:12px; font-weight:500; color:var(--txt); }
+.tog-text s { display:block; font-size:10px; font-weight:400; color:var(--txt3); text-decoration:none; }
+
+/* Collapsible panel */
+.cpanel {
+  max-height:0; overflow:hidden;
+  transition: max-height .3s cubic-bezier(.4,0,.2,1), opacity .25s;
+  opacity:0;
+}
+.cpanel.open { max-height:440px; opacity:1; }
+.cpanel-inner { padding-top:10px; }
+
+/* Checkbox group */
+.cbgrp { display:flex; flex-direction:column; gap:4px; max-height:180px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--bdr2) transparent; }
+.cbi {
+  display:flex; align-items:center; gap:8px;
+  padding:6px 8px; border-radius:6px; cursor:pointer;
+  transition:background .1s;
+}
+.cbi:hover { background:var(--surf3); }
+.cbi input[type=checkbox] {
+  appearance:none; width:14px; height:14px;
+  border:1px solid var(--bdr2); border-radius:3px;
+  background:var(--surf2); cursor:pointer; flex-shrink:0;
+  position:relative; transition:background .12s, border-color .12s;
+}
+.cbi input[type=checkbox]:checked { background:var(--blue); border-color:var(--blue); }
+.cbi input[type=checkbox]:checked::after {
+  content:''; position:absolute;
+  top:1px; left:4px; width:4px; height:7px;
+  border:1.5px solid #fff; border-top:none; border-left:none;
+  transform:rotate(45deg);
+}
+.cbi span { font-size:12px; color:var(--txt2); }
+
+.divr { height:1px; background:var(--bdr); margin:15px 0; }
+
+
+.rst-btn {
+  width:100%; margin-top:8px; padding:8px;
+  background:transparent; border:1px solid var(--bdr2); border-radius:8px;
+  color:var(--txt3); font-family:'Outfit',sans-serif; font-size:12px;
+  cursor:pointer; transition:all .15s;
+}
+.rst-btn:hover { border-color:var(--red); color:var(--red); background:var(--red-d); }
+
+/* ── MAIN ────────────────────────────────────────────────── */
+.main {
+  margin-left: var(--sw);
+  margin-top: var(--hh);
+  padding: 22px 22px 36px;
+  min-height: calc(100vh - var(--hh));
+}
+
+/* ── SCORECARDS ──────────────────────────────────────────── */
+.scrow {
+  display:grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.sc {
+  background:var(--surf); border:1px solid var(--bdr);
+  border-radius:13px; padding:18px 18px 16px;
+  position:relative; overflow:hidden;
+  opacity:0; animation: fadeup .5s ease forwards;
+}
+.sc::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; border-radius:13px 13px 0 0; }
+.sc.blue::before { background:linear-gradient(90deg, var(--blue), #6d28d9); }
+.sc.amber::before { background:linear-gradient(90deg, var(--amber), #d97706); }
+.sc.red::before { background:linear-gradient(90deg, var(--red), #e05470); }
+.sc.green::before { background:linear-gradient(90deg, var(--green), #059669); }
+.sc:hover { transform:translateY(-2px); transition:transform .2s; }
+.sc-lbl { font-size:9.5px; font-weight:700; color:var(--txt3); letter-spacing:.1em; text-transform:uppercase; margin-bottom:10px; }
+.sc-num {
+  font-family:'DM Mono',monospace; font-size:38px; font-weight:500;
+  letter-spacing:-.03em; line-height:1; margin-bottom:8px;
+}
+.sc.blue .sc-num { color:#1e3a8a; }
+.sc.amber .sc-num { color:#78350f; }
+.sc.red   .sc-num { color:#7f1d1d; }
+.sc.green .sc-num { color:#064e3b; }
+.sc-pct {
+  display:inline-block; font-family:'DM Mono',monospace; font-size:12px;
+  padding:3px 8px; border-radius:5px; margin-bottom:10px;
+}
+.sc.amber .sc-pct { background:var(--amber-d); color:#92400e; }
+.sc.red   .sc-pct { background:var(--red-d); color:#991b1b; }
+.sc.green .sc-pct { background:var(--green-d); color:#065f46; }
+.sc-desc { font-size:11px; color:var(--txt3); }
+
+/* Overall Sales breakdown */
+.sc-bk { border-top:1px solid var(--bdr); padding-top:12px; margin-top:6px; display:flex; flex-direction:column; gap:8px; }
+.sc-bk-row { display:flex; align-items:center; gap:8px; }
+.sc-bk-lbl { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--txt2); width:88px; flex-shrink:0; }
+.sc-bk-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.sc-bk-bar { flex:1; height:3px; background:var(--bdr); border-radius:2px; overflow:hidden; }
+.sc-bk-fill { height:100%; border-radius:2px; transition:width .5s cubic-bezier(.4,0,.2,1); }
+.sc-bk-val { font-family:'DM Mono',monospace; font-size:12px; color:var(--txt); font-weight:500; width:46px; text-align:right; flex-shrink:0; }
+
+/* ── CARDS ───────────────────────────────────────────────── */
+.card {
+  background:var(--surf); border:1px solid var(--bdr); border-radius:13px;
+  margin-bottom: 18px; overflow:hidden;
+}
+.card-hd {
+  display:flex; align-items:flex-start; justify-content:space-between;
+  padding: 18px 20px 14px;
+}
+.card-t { font-size:13px; font-weight:600; color:var(--txt); letter-spacing:-.01em; }
+.card-s { font-size:11px; color:var(--txt3); margin-top:2px; }
+.chart-wrap { position:relative; height:240px; padding:0 20px 18px; }
+
+/* ── TABLES ──────────────────────────────────────────────── */
+.tscroll { overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--bdr2) transparent; }
+.tbl { width:100%; border-collapse:collapse; font-size:12.5px; }
+.tbl thead th {
+  text-align:left; padding:9px 14px;
+  font-size:9.5px; font-weight:700; color:var(--txt3);
+  letter-spacing:.08em; text-transform:uppercase;
+  border-bottom:1px solid var(--bdr);
+  white-space:nowrap; background:var(--surf);
+  position:sticky; top:0;
+}
+.tbl tbody tr { border-bottom:1px solid var(--bdr); transition:background .1s; }
+.tbl tbody tr:last-child { border-bottom:none; }
+.tbl tbody tr:hover { background:var(--surf2); }
+.tbl td { padding:9px 14px; color:var(--txt2); white-space:nowrap; }
+.tbl td:first-child { color:var(--txt); font-weight:500; }
+.tbl tfoot tr td {
+  padding:10px 14px; color:var(--txt); font-weight:600;
+  background:rgba(79,142,247,.05);
+  border-top:1px solid rgba(79,142,247,.2);
+}
+.nc { font-family:'DM Mono',monospace; font-size:13px; text-align:right; }
+.pct { display:inline-block; font-family:'DM Mono',monospace; font-size:11px; padding:2px 7px; border-radius:4px; }
+.ph { background:rgba(34,211,160,.14); color:var(--green); }
+.pm { background:rgba(245,166,35,.14); color:var(--amber); }
+.pl { background:rgba(240,82,82,.14); color:var(--red); }
+
+/* RSC matrix specific */
+.mtbl { font-size:11.5px; }
+.mtbl thead th { font-size:9px; padding:8px 9px; }
+.mtbl td { padding:7px 9px; text-align:center; font-family:'DM Mono',monospace; }
+.mc-empty { color:var(--txt3); }
+.mc-diag { background:rgba(79,142,247,.08); color:var(--blue); font-weight:600; }
+
+/* ── COMPARATIVE SECTION ─────────────────────────────────── */
+.comp-sec { display:none; }
+.comp-sec.on { display:block; }
+.comp-hd { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.comp-ttl { font-size:14px; font-weight:600; color:var(--txt); }
+.comp-badge {
+  font-size:9.5px; font-weight:700; color:var(--purple);
+  background:var(--purple-d); border:1px solid rgba(181,123,255,.25);
+  padding:2px 8px; border-radius:20px; letter-spacing:.07em;
+  text-transform:uppercase;
+}
+.comp-empty {
+  text-align:center; padding:44px; color:var(--txt3); font-size:13px;
+  background:var(--surf); border:1px dashed var(--bdr); border-radius:13px;
+}
+.comp-grid { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; }
+@media(max-width:1100px) { .comp-grid { grid-template-columns:1fr; } }
+
+/* ── ANIMATIONS ──────────────────────────────────────────── */
+@keyframes fadeup { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+.sc:nth-child(1){animation-delay:.04s}
+.sc:nth-child(2){animation-delay:.1s}
+.sc:nth-child(3){animation-delay:.16s}
+.sc:nth-child(4){animation-delay:.22s}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-l">
+    <div class="hdr-logo">P</div>
+    <span class="hdr-title">PACE Dashboard</span>
+    <span class="hdr-chip">Sales Analytics</span>
+  </div>
+  <div class="hdr-r">
+    <span class="hdr-date" id="hdrDate"></span>
+    <div class="live-dot" title="Mock data"></div>
+  </div>
+</header>
+
+<!-- SIDEBAR -->
+<aside class="sb">
+
+  <!-- Base Batch -->
+  <div style="margin-bottom:18px">
+    <div class="fl">Base Batch</div>
+    <select class="fsel" id="baseSel">
+      <option value="ALL">All Batches</option>
+    </select>
+  </div>
+
+  <!-- Comparative Study -->
+  <div style="margin-bottom:18px">
+    <div class="fl">Comparative Study</div>
+    <label class="tog-row">
+      <label class="tsw">
+        <input type="checkbox" id="compToggle">
+        <span></span>
+      </label>
+      <div class="tog-text">
+        <b>Enable Comparative</b>
+        <s>Compare multiple batches</s>
+      </div>
+    </label>
+    <div class="cpanel" id="compPanel">
+      <div class="cpanel-inner">
+        <div class="fl" style="margin-bottom:7px">Select Batches to Compare</div>
+        <div class="cbgrp" id="compBatchGrp"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divr"></div>
+
+  <!-- Ticket Value -->
+  <div style="margin-bottom:18px">
+    <div class="fl">Ticket Value</div>
+    <div class="cbgrp" id="tvGrp"></div>
+  </div>
+
+  <div class="divr"></div>
+
+  <!-- Closing Source -->
+  <div style="margin-bottom:18px">
+    <div class="fl">Closing Source</div>
+    <div class="cbgrp" id="csGrp"></div>
+  </div>
+
+  <button class="rst-btn" id="rstBtn">↺ Reset All Filters</button>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+
+  <!-- Scorecards -->
+  <div class="scrow" id="scrow"></div>
+
+  <!-- Bar Chart -->
+  <div class="card">
+    <div class="card-hd">
+      <div>
+        <div class="card-t">Batch Wise Net Sales</div>
+        <div class="card-s">Confirmed enrollments per batch</div>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="barCv"></canvas></div>
+  </div>
+
+  <!-- Overall Summary Table -->
+  <div class="card">
+    <div class="card-hd">
+      <div>
+        <div class="card-t">PACE Overall Summary</div>
+        <div class="card-s">Batch-level sales metrics</div>
+      </div>
+    </div>
+    <div class="tscroll" style="padding:0 0 4px">
+      <table class="tbl" id="sumTbl">
+        <thead>
+          <tr>
+            <th>Batch</th>
+            <th class="nc">1st Batch Opted</th>
+            <th class="nc">Overall Sales</th>
+            <th class="nc">Reschedules</th>
+            <th class="nc">Resc %</th>
+            <th class="nc">Refunds</th>
+            <th class="nc">Refund %</th>
+            <th class="nc">Net Sales</th>
+            <th class="nc">Net %</th>
+          </tr>
+        </thead>
+        <tbody id="sumBody"></tbody>
+        <tfoot id="sumFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- RSC Matrix -->
+  <div class="card">
+    <div class="card-hd">
+      <div>
+        <div class="card-t">RSC Movement Matrix</div>
+        <div class="card-s">Reschedule flow: original batch → final batch</div>
+      </div>
+    </div>
+    <div class="tscroll" style="padding:0 0 4px">
+      <table class="tbl mtbl" id="rscTbl"></table>
+    </div>
+  </div>
+
+  <!-- Comparative Section -->
+  <div class="comp-sec" id="compSec">
+    <div class="comp-hd">
+      <span class="comp-ttl">Comparative Study</span>
+      <span class="comp-badge">Active</span>
+    </div>
+    <div id="compContent"></div>
+  </div>
+
+</main>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   1. CONSTANTS
+══════════════════════════════════════════════════════════ */
+const BATCHES = [
+  "PACE 2607 MUM","PACE 2605 BLR","PACE 2604","PACE 2603 BLR",
+  "PACE 2601 MUM","PACE 2512 BLR","PACE 2511 DEL",
+  "PACE 2510 HYD","PACE 2508 BLR","PACE 2502"
+];
+
+const SEEDS = [
+  {b:"PACE 2607 MUM", opted:9,   rsc:0,  ref:0,  net:9  },
+  {b:"PACE 2605 BLR", opted:77,  rsc:0,  ref:0,  net:77 },
+  {b:"PACE 2604",     opted:16,  rsc:0,  ref:0,  net:16 },
+  {b:"PACE 2603 BLR", opted:851, rsc:79, ref:26, net:746},
+  {b:"PACE 2601 MUM", opted:732, rsc:45, ref:22, net:665},
+  {b:"PACE 2512 BLR", opted:850, rsc:51, ref:25, net:774},
+  {b:"PACE 2511 DEL", opted:522, rsc:43, ref:12, net:467},
+  {b:"PACE 2510 HYD", opted:526, rsc:41, ref:14, net:471},
+  {b:"PACE 2508 BLR", opted:453, rsc:20, ref:23, net:410},
+  {b:"PACE 2502",     opted:196, rsc:0,  ref:0,  net:196}
+];
+
+const TICKET_VALS = [0,9999,14999,15000,19999,21999];
+const SOURCES = ["Inside Sales","Seminar","Webinar","Complimentary","Hyd - BNI","SEO","Keynote"];
+const CLRS = ['#4f8ef7','#b57bff','#22d3a0','#f5a623','#f05252','#06d6d6','#f97316','#84cc16','#ec4899','#6366f1'];
+
+/* ══════════════════════════════════════════════════════════
+   2. MOCK DATA GENERATOR (deterministic seeded random)
+══════════════════════════════════════════════════════════ */
+let DATA = [];
+
+function mkRand(seed) {
+  let s = seed;
+  return () => { s = (s * 16807) % 2147483647; return (s-1)/2147483646; };
+}
+
+function genData() {
+  DATA = [];
+  let id = 1;
+  const r = mkRand(7331);
+
+  SEEDS.forEach((sd, si) => {
+    const pickT  = () => TICKET_VALS[Math.floor(r() * TICKET_VALS.length)];
+    const pickS  = () => SOURCES[Math.floor(r() * SOURCES.length)];
+    const pickFB = (offset) => BATCHES[Math.max(0, si - offset)] || sd.b;
+
+    // Net sales – distribute rsc_count: 82% fresh, 12% 1rsc, 4% 2rsc, rest 3rsc
+    const nFresh = Math.round(sd.net * .82);
+    const n1     = Math.round(sd.net * .12);
+    const n2     = Math.round(sd.net * .04);
+    const n3     = sd.net - nFresh - n1 - n2;
+
+    for (let i=0;i<nFresh;i++) DATA.push({id:id++,fb:sd.b,lb:sd.b,      rc:0,tv:pickT(),src:pickS(),atc:r()<.15,st:'net'});
+    for (let i=0;i<n1;i++)     DATA.push({id:id++,fb:sd.b,lb:pickFB(1), rc:1,tv:pickT(),src:pickS(),atc:r()<.15,st:'net'});
+    for (let i=0;i<n2;i++)     DATA.push({id:id++,fb:sd.b,lb:pickFB(2), rc:2,tv:pickT(),src:pickS(),atc:r()<.15,st:'net'});
+    for (let i=0;i<n3;i++)     DATA.push({id:id++,fb:sd.b,lb:pickFB(3), rc:3,tv:pickT(),src:pickS(),atc:r()<.15,st:'net'});
+    // RSC pipeline
+    for (let i=0;i<sd.rsc;i++) DATA.push({id:id++,fb:sd.b,lb:sd.b,rc:Math.floor(r()*3)+1,tv:pickT(),src:pickS(),atc:r()<.1,st:'rsc'});
+    // Refunds
+    for (let i=0;i<sd.ref;i++) DATA.push({id:id++,fb:sd.b,lb:sd.b,rc:Math.floor(r()*2),  tv:pickT(),src:pickS(),atc:false, st:'ref'});
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   3. FILTER STATE
+══════════════════════════════════════════════════════════ */
+let FS = {
+  base:'ALL', compOn:false, compBatches:[],
+  tvs:[], srcs:[]
+};
+
+/* ══════════════════════════════════════════════════════════
+   4. FILTER
+══════════════════════════════════════════════════════════ */
+function filter(data, fs) {
+  return data.filter(r => {
+    if (fs.base !== 'ALL' && r.fb !== fs.base)           return false;
+    if (fs.tvs.length  && !fs.tvs.includes(r.tv))        return false;
+    if (fs.srcs.length && !fs.srcs.includes(r.src))      return false;
+    return true;
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   5. AGGREGATION
+══════════════════════════════════════════════════════════ */
+function scorecards(data) {
+  const total  = data.length;
+  const rsc    = data.filter(r=>r.st==='rsc').length;
+  const ref    = data.filter(r=>r.st==='ref').length;
+  const net    = data.filter(r=>r.st==='net').length;
+  const fresh  = data.filter(r=>r.rc===0 && r.st!=='ref').length;
+  const r1     = data.filter(r=>r.rc===1 && r.st!=='ref').length;
+  const r2     = data.filter(r=>r.rc===2 && r.st!=='ref').length;
+  const r3     = data.filter(r=>r.rc>=3  && r.st!=='ref').length;
+  const pct = (n,d) => d>0 ? (n/d*100).toFixed(2) : '0.00';
+  return { total, rsc, ref, net, fresh, r1, r2, r3,
+           rscP:pct(rsc,total), refP:pct(ref,total), netP:pct(net,total) };
+}
+
+function batchSummary(data) {
+  const m = {};
+  data.forEach(r => {
+    if (!m[r.fb]) m[r.fb] = {b:r.fb, opted:0, total:0, rsc:0, ref:0, net:0};
+    m[r.fb].opted++; m[r.fb].total++;
+    if (r.st==='rsc') m[r.fb].rsc++;
+    if (r.st==='ref') m[r.fb].ref++;
+    if (r.st==='net') m[r.fb].net++;
+  });
+  return Object.values(m).sort((a,b)=>b.total-a.total);
+}
+
+function rscMatrix(data) {
+  const allFB = [...new Set(data.map(r=>r.fb))];
+  const allLB = [...new Set(data.map(r=>r.lb))];
+  const all   = [...new Set([...allFB,...allLB])].sort((a,b)=>BATCHES.indexOf(a)-BATCHES.indexOf(b));
+  const mx    = {};
+  data.forEach(r => {
+    if (!mx[r.fb]) mx[r.fb] = {};
+    mx[r.fb][r.lb] = (mx[r.fb][r.lb]||0) + 1;
+  });
+  return { batches:all, mx };
+}
+
+function barData(data) {
+  const s = batchSummary(data);
+  return { labels:s.map(x=>x.b), vals:s.map(x=>x.net) };
+}
+
+function compData(batches) {
+  return batches.map(b => {
+    const d = DATA.filter(r=>r.fb===b);
+    return { b, ...scorecards(d) };
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   6. RENDER HELPERS
+══════════════════════════════════════════════════════════ */
+const fmt  = n => (+n).toLocaleString('en-IN');
+const pBar = (v,t,clr) => `<div class="sc-bk-fill" style="width:${t>0?Math.round(v/t*100):0}%;background:${clr}"></div>`;
+const pctCls = v => { const n=parseFloat(v); return n>=85?'ph':n>=70?'pm':'pl'; };
+
+/* ══════════════════════════════════════════════════════════
+   7. RENDER SCORECARDS
+══════════════════════════════════════════════════════════ */
+function renderSC(sc) {
+  document.getElementById('scrow').innerHTML = `
+  <div class="sc blue">
+    <div class="sc-lbl">Overall Sales</div>
+    <div class="sc-num">${fmt(sc.total)}</div>
+    <div class="sc-bk">
+      <div class="sc-bk-row">
+        <span class="sc-bk-lbl"><span class="sc-bk-dot" style="background:#22d3a0"></span>Fresh</span>
+        <div class="sc-bk-bar">${pBar(sc.fresh,sc.total,'#22d3a0')}</div>
+        <span class="sc-bk-val">${fmt(sc.fresh)}</span>
+      </div>
+      <div class="sc-bk-row">
+        <span class="sc-bk-lbl"><span class="sc-bk-dot" style="background:#f5a623"></span>1st Resc</span>
+        <div class="sc-bk-bar">${pBar(sc.r1,sc.total,'#f5a623')}</div>
+        <span class="sc-bk-val">${fmt(sc.r1)}</span>
+      </div>
+      <div class="sc-bk-row">
+        <span class="sc-bk-lbl"><span class="sc-bk-dot" style="background:#b57bff"></span>2nd Resc</span>
+        <div class="sc-bk-bar">${pBar(sc.r2,sc.total,'#b57bff')}</div>
+        <span class="sc-bk-val">${fmt(sc.r2)}</span>
+      </div>
+      <div class="sc-bk-row">
+        <span class="sc-bk-lbl"><span class="sc-bk-dot" style="background:#f05252"></span>3rd+ Resc</span>
+        <div class="sc-bk-bar">${pBar(sc.r3,sc.total,'#f05252')}</div>
+        <span class="sc-bk-val">${fmt(sc.r3)}</span>
+      </div>
+    </div>
+  </div>
+  <div class="sc amber">
+    <div class="sc-lbl">Reschedules</div>
+    <div class="sc-num">${fmt(sc.rsc)}</div>
+    <div class="sc-pct">${sc.rscP}%</div>
+  </div>
+  <div class="sc red">
+    <div class="sc-lbl">Refunds</div>
+    <div class="sc-num">${fmt(sc.ref)}</div>
+    <div class="sc-pct">${sc.refP}%</div>
+  </div>
+  <div class="sc green">
+    <div class="sc-lbl">Net Sales</div>
+    <div class="sc-num">${fmt(sc.net)}</div>
+    <div class="sc-pct">${sc.netP}%</div>
+    <div class="sc-desc">confirmed enrollments</div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════════
+   8. BAR CHART
+══════════════════════════════════════════════════════════ */
+let barChart = null;
+function renderBar(bd) {
+  if (barChart) barChart.destroy();
+  const ctx = document.getElementById('barCv').getContext('2d');
+  barChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: bd.labels.map(l=>l.replace('PACE ','')),
+      datasets: [{
+        label: 'Net Sales',
+        data: bd.vals,
+        backgroundColor: bd.labels.map((_,i)=>`${CLRS[i%CLRS.length]}cc`),
+        borderColor:     bd.labels.map((_,i)=>CLRS[i%CLRS.length]),
+        borderWidth:1, borderRadius:7, borderSkipped:false
+      }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:'#ffffff', borderColor:'#e2e5f0', borderWidth:1,
+          titleColor:'#1a1d2e', bodyColor:'#4a5070', padding:10,
+          callbacks:{ label:c=>` Net Sales: ${c.raw.toLocaleString('en-IN')}` }
+        }
+      },
+      scales:{
+        x:{ grid:{color:'#e2e5f0',drawBorder:false}, ticks:{color:'#9098bb',font:{family:'DM Mono',size:10}} },
+        y:{ beginAtZero:true, grid:{color:'#e2e5f0',drawBorder:false}, ticks:{color:'#9098bb',font:{family:'DM Mono',size:10},callback:v=>v.toLocaleString('en-IN')} }
+      }
+    }
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   9. SUMMARY TABLE
+══════════════════════════════════════════════════════════ */
+function renderSum(rows) {
+  const body = document.getElementById('sumBody');
+  const foot = document.getElementById('sumFoot');
+  let html = '';
+  let gt = {opted:0,total:0,rsc:0,ref:0,net:0};
+
+  rows.forEach(r => {
+    gt.opted+=r.opted; gt.total+=r.total; gt.rsc+=r.rsc; gt.ref+=r.ref; gt.net+=r.net;
+    const rP=(r.total?r.rsc/r.total*100:0).toFixed(2);
+    const eP=(r.total?r.ref/r.total*100:0).toFixed(2);
+    const nP=(r.total?r.net/r.total*100:0).toFixed(2);
+    html += `<tr>
+      <td>${r.b}</td>
+      <td class="nc">${fmt(r.opted)}</td>
+      <td class="nc">${fmt(r.total)}</td>
+      <td class="nc">${fmt(r.rsc)}</td>
+      <td class="nc"><span class="pct ${pctCls(100-parseFloat(rP))}">${rP}%</span></td>
+      <td class="nc">${fmt(r.ref)}</td>
+      <td class="nc"><span class="pct ${pctCls(100-parseFloat(eP))}">${eP}%</span></td>
+      <td class="nc">${fmt(r.net)}</td>
+      <td class="nc"><span class="pct ${pctCls(parseFloat(nP))}">${nP}%</span></td>
+    </tr>`;
+  });
+  body.innerHTML = html;
+
+  const rP=(gt.total?gt.rsc/gt.total*100:0).toFixed(2);
+  const eP=(gt.total?gt.ref/gt.total*100:0).toFixed(2);
+  const nP=(gt.total?gt.net/gt.total*100:0).toFixed(2);
+  foot.innerHTML = `<tr>
+    <td>Grand Total</td>
+    <td class="nc">${fmt(gt.opted)}</td>
+    <td class="nc">${fmt(gt.total)}</td>
+    <td class="nc">${fmt(gt.rsc)}</td>
+    <td class="nc"><span class="pct ${pctCls(100-parseFloat(rP))}">${rP}%</span></td>
+    <td class="nc">${fmt(gt.ref)}</td>
+    <td class="nc"><span class="pct ${pctCls(100-parseFloat(eP))}">${eP}%</span></td>
+    <td class="nc">${fmt(gt.net)}</td>
+    <td class="nc"><span class="pct ${pctCls(parseFloat(nP))}">${nP}%</span></td>
+  </tr>`;
+}
+
+/* ══════════════════════════════════════════════════════════
+   10. RSC MATRIX
+══════════════════════════════════════════════════════════ */
+function renderMatrix(md) {
+  const {batches, mx} = md;
+  let html = '<thead><tr><th style="text-align:left">Original → Final</th>';
+  batches.forEach(b => { html += `<th>${b.replace('PACE ','')}</th>`; });
+  html += '</tr></thead><tbody>';
+
+  batches.forEach(fb => {
+    if (!mx[fb]) return;
+    html += `<tr><td style="text-align:left;font-weight:500;color:var(--txt)">${fb}</td>`;
+    batches.forEach(lb => {
+      const v = mx[fb]?.[lb] || 0;
+      if (v === 0) {
+        html += `<td class="mc-empty">—</td>`;
+      } else if (fb === lb) {
+        html += `<td class="mc-diag">${fmt(v)}</td>`;
+      } else {
+        const maxV = Math.max(...batches.map(x=>mx[fb]?.[x]||0));
+        const intensity = maxV > 0 ? (v/maxV*0.28).toFixed(2) : 0;
+        html += `<td style="background:rgba(79,142,247,${intensity});color:var(--txt);font-weight:500">${fmt(v)}</td>`;
+      }
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  document.getElementById('rscTbl').innerHTML = html;
+}
+
+/* ══════════════════════════════════════════════════════════
+   11. COMPARATIVE SECTION
+══════════════════════════════════════════════════════════ */
+let compChart = null;
+function renderComp(batches) {
+  const sec = document.getElementById('compSec');
+  const cnt = document.getElementById('compContent');
+  sec.classList.add('on');
+
+  if (batches.length === 0) {
+    cnt.innerHTML = '<div class="comp-empty">Select batches above to compare them side by side</div>';
+    return;
+  }
+
+  const cd = compData(batches);
+  const metrics = [
+    {k:'total', l:'Overall Sales',    c:'#4f8ef7'},
+    {k:'fresh', l:'Fresh Sales',      c:'#22d3a0'},
+    {k:'r1',    l:'1st Reschedule',   c:'#f5a623'},
+    {k:'r2',    l:'2nd Reschedule',   c:'#b57bff'},
+    {k:'r3',    l:'3rd+ Reschedule',  c:'#f05252'},
+    {k:'rsc',   l:'Reschedules',  c:'#f97316'},
+    {k:'ref',   l:'Refunds',      c:'#ef4444'},
+    {k:'net',   l:'Net Sales',        c:'#10b981'}
+  ];
+
+  // Comparison table
+  let tHtml = `<table class="tbl">
+    <thead><tr>
+      <th>Metric</th>
+      ${cd.map(d=>`<th class="nc" style="text-align:right">${d.b}</th>`).join('')}
+    </tr></thead><tbody>`;
+
+  metrics.forEach(m => {
+    tHtml += `<tr>
+      <td style="display:flex;align-items:center;gap:8px">
+        <span style="width:8px;height:8px;border-radius:50%;background:${m.c};display:inline-block;flex-shrink:0"></span>
+        ${m.l}
+      </td>
+      ${cd.map(d=>`<td class="nc">${fmt(d[m.k])}</td>`).join('')}
+    </tr>`;
+  });
+  tHtml += '</tbody></table>';
+
+  cnt.innerHTML = `<div class="comp-grid">
+    <div class="card" style="margin-bottom:0;padding:0">
+      <div class="card-hd"><div><div class="card-t">Metrics Comparison</div></div></div>
+      <div class="tscroll" style="padding:0 0 4px">${tHtml}</div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-hd"><div class="card-t">Visual Comparison</div></div>
+      <div class="chart-wrap"><canvas id="compCv"></canvas></div>
+    </div>
+  </div>`;
+
+  requestAnimationFrame(() => {
+    if (compChart) compChart.destroy();
+    const cv = document.getElementById('compCv');
+    if (!cv) return;
+    compChart = new Chart(cv.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: cd.map(d=>d.b.replace('PACE ','')),
+        datasets: [
+          {label:'Overall',      data:cd.map(d=>d.total), backgroundColor:'#4f8ef766',borderColor:'#4f8ef7',borderWidth:1.5},
+          {label:'Net Sales',    data:cd.map(d=>d.net),   backgroundColor:'#22d3a066',borderColor:'#22d3a0',borderWidth:1.5},
+          {label:'Reschedules',   data:cd.map(d=>d.rsc),   backgroundColor:'#f5a62366',borderColor:'#f5a623',borderWidth:1.5},
+          {label:'Refund',       data:cd.map(d=>d.ref),   backgroundColor:'#f0525266',borderColor:'#f05252',borderWidth:1.5}
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{
+          legend:{labels:{color:'#4a5070',font:{family:'Outfit',size:11},boxWidth:10,boxHeight:10}},
+          tooltip:{backgroundColor:'#ffffff',borderColor:'#e2e5f0',borderWidth:1,titleColor:'#1a1d2e',bodyColor:'#4a5070',padding:10}
+        },
+        scales:{
+          x:{grid:{color:'#e2e5f0'},ticks:{color:'#9098bb',font:{family:'DM Mono',size:10}}},
+          y:{beginAtZero:true,grid:{color:'#e2e5f0'},ticks:{color:'#9098bb',font:{family:'DM Mono',size:10},callback:v=>v.toLocaleString('en-IN')}}
+        }
+      }
+    });
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   12. RENDER ALL
+══════════════════════════════════════════════════════════ */
+function renderAll() {
+  const fd = filter(DATA, FS);
+  renderSC(scorecards(fd));
+  renderBar(barData(fd));
+  renderSum(batchSummary(fd));
+  renderMatrix(rscMatrix(fd));
+  const sec = document.getElementById('compSec');
+  if (FS.compOn) {
+    renderComp(FS.compBatches);
+  } else {
+    sec.classList.remove('on');
+    if (compChart) { compChart.destroy(); compChart = null; }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   13. POPULATE SIDEBAR
+══════════════════════════════════════════════════════════ */
+function populateSB() {
+  const baseSel = document.getElementById('baseSel');
+  BATCHES.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b; o.textContent = b;
+    baseSel.appendChild(o);
+  });
+
+  // Compare batch checkboxes
+  const cbg = document.getElementById('compBatchGrp');
+  BATCHES.forEach(b => {
+    const lbl = document.createElement('label');
+    lbl.className = 'cbi';
+    lbl.innerHTML = `<input type="checkbox" class="cbb" value="${b}"><span>${b}</span>`;
+    cbg.appendChild(lbl);
+  });
+
+  // Ticket value checkboxes
+  const tvg = document.getElementById('tvGrp');
+  TICKET_VALS.forEach(v => {
+    const lbl = document.createElement('label');
+    lbl.className = 'cbi';
+    const disp = v===0 ? 'Complimentary' : `₹${v.toLocaleString('en-IN')}`;
+    lbl.innerHTML = `<input type="checkbox" class="tvb" value="${v}"><span>${disp}</span>`;
+    tvg.appendChild(lbl);
+  });
+
+  // Closing source checkboxes
+  const csg = document.getElementById('csGrp');
+  SOURCES.forEach(s => {
+    const lbl = document.createElement('label');
+    lbl.className = 'cbi';
+    lbl.innerHTML = `<input type="checkbox" class="csb" value="${s}"><span>${s}</span>`;
+    csg.appendChild(lbl);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   14. EVENT LISTENERS
+══════════════════════════════════════════════════════════ */
+function bindEvents() {
+  // Base batch
+  document.getElementById('baseSel').addEventListener('change', e => {
+    FS.base = e.target.value; renderAll();
+  });
+
+  // Comparative toggle
+  document.getElementById('compToggle').addEventListener('change', e => {
+    FS.compOn = e.target.checked;
+    document.getElementById('compPanel').classList.toggle('open', e.target.checked);
+    renderAll();
+  });
+
+  // Compare batch checkboxes
+  document.getElementById('compBatchGrp').addEventListener('change', e => {
+    if (!e.target.classList.contains('cbb')) return;
+    if (e.target.checked) FS.compBatches.push(e.target.value);
+    else FS.compBatches = FS.compBatches.filter(b=>b!==e.target.value);
+    renderAll();
+  });
+
+  // Ticket value
+  document.getElementById('tvGrp').addEventListener('change', e => {
+    if (!e.target.classList.contains('tvb')) return;
+    const v = parseInt(e.target.value);
+    if (e.target.checked) FS.tvs.push(v);
+    else FS.tvs = FS.tvs.filter(x=>x!==v);
+    renderAll();
+  });
+
+  // Closing source
+  document.getElementById('csGrp').addEventListener('change', e => {
+    if (!e.target.classList.contains('csb')) return;
+    if (e.target.checked) FS.srcs.push(e.target.value);
+    else FS.srcs = FS.srcs.filter(s=>s!==e.target.value);
+    renderAll();
+  });
+
+  // Reset
+  document.getElementById('rstBtn').addEventListener('click', () => {
+    FS = {base:'ALL',compOn:false,compBatches:[],tvs:[],srcs:[]};
+    document.getElementById('baseSel').value = 'ALL';
+    document.getElementById('compToggle').checked = false;
+    document.getElementById('compPanel').classList.remove('open');
+    document.querySelectorAll('.cbb,.tvb,.csb').forEach(cb=>cb.checked=false);
+    renderAll();
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   15. INIT
+══════════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('hdrDate').textContent =
+    new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  genData();
+  populateSB();
+  bindEvents();
+  renderAll();
+});
+</script>
+</body>
+</html>
