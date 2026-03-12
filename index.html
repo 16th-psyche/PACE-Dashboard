@@ -286,7 +286,7 @@ body {
   background:rgba(79,142,247,.05);
   border-top:1px solid rgba(79,142,247,.2);
 }
-.nc { font-family:'DM Mono',monospace; font-size:13px; text-align:right; }
+.nc { font-family:'DM Mono',monospace; font-size:13px; text-align:center; }
 .pct { display:inline-block; font-family:'DM Mono',monospace; font-size:11px; padding:2px 7px; border-radius:4px; }
 .ph { background:rgba(34,211,160,.14); color:var(--green); }
 .pm { background:rgba(245,166,35,.14); color:var(--amber); }
@@ -422,6 +422,7 @@ body {
           <tr>
             <th>Batch</th>
             <th class="nc">1st Batch Opted</th>
+            <th class="nc">Rescheduled from Prev Batches</th>
             <th class="nc">Overall Sales</th>
             <th class="nc">Reschedules</th>
             <th class="nc">Resc %</th>
@@ -450,6 +451,32 @@ body {
     </div>
   </div>
 
+  <!-- Source Breakdown -->
+  <div class="card">
+    <div class="card-hd">
+      <div>
+        <div class="card-t">Sales by Closing Source</div>
+        <div class="card-s">Net sales bifurcated by source for each PACE batch</div>
+      </div>
+    </div>
+    <div class="tscroll" style="padding:0 0 4px">
+      <table class="tbl" id="srcTbl"></table>
+    </div>
+  </div>
+
+  <!-- Ticket Value Breakdown -->
+  <div class="card">
+    <div class="card-hd">
+      <div>
+        <div class="card-t">Sales by Ticket Value</div>
+        <div class="card-s">Net sales bifurcated by ticket value for each PACE batch</div>
+      </div>
+    </div>
+    <div class="tscroll" style="padding:0 0 4px">
+      <table class="tbl" id="tvBrkTbl"></table>
+    </div>
+  </div>
+
   <!-- Comparative Section -->
   <div class="comp-sec" id="compSec">
     <div class="comp-hd">
@@ -466,26 +493,26 @@ body {
    1. CONSTANTS
 ══════════════════════════════════════════════════════════ */
 const BATCHES = [
-  "PACE 2607 MUM","PACE 2605 BLR","PACE 2604","PACE 2603 BLR",
+  "PACE 2607 MUM","PACE 2605 BLR","PACE 2604 BLR","PACE 2603 BLR",
   "PACE 2601 MUM","PACE 2512 BLR","PACE 2511 DEL",
   "PACE 2510 HYD","PACE 2508 BLR","PACE 2502"
 ];
 
 const SEEDS = [
   {b:"PACE 2607 MUM", opted:9,   rsc:0,  ref:0,  net:9  },
-  {b:"PACE 2605 BLR", opted:77,  rsc:0,  ref:0,  net:77 },
-  {b:"PACE 2604",     opted:16,  rsc:0,  ref:0,  net:16 },
-  {b:"PACE 2603 BLR", opted:851, rsc:79, ref:26, net:746},
-  {b:"PACE 2601 MUM", opted:732, rsc:45, ref:22, net:665},
-  {b:"PACE 2512 BLR", opted:850, rsc:51, ref:25, net:774},
-  {b:"PACE 2511 DEL", opted:522, rsc:43, ref:12, net:467},
-  {b:"PACE 2510 HYD", opted:526, rsc:41, ref:14, net:471},
-  {b:"PACE 2508 BLR", opted:453, rsc:20, ref:23, net:410},
-  {b:"PACE 2502",     opted:196, rsc:0,  ref:0,  net:196}
+  {b:"PACE 2605 BLR", opted:695, rsc:42, ref:18, net:635},
+  {b:"PACE 2604 BLR", opted:710, rsc:38, ref:15, net:657},
+  {b:"PACE 2603 BLR", opted:700, rsc:65, ref:22, net:613},
+  {b:"PACE 2601 MUM", opted:715, rsc:44, ref:21, net:650},
+  {b:"PACE 2512 BLR", opted:710, rsc:43, ref:21, net:646},
+  {b:"PACE 2511 DEL", opted:450, rsc:29, ref:8,  net:413},
+  {b:"PACE 2510 HYD", opted:500, rsc:30, ref:10, net:460},
+  {b:"PACE 2508 BLR", opted:675, rsc:20, ref:23, net:632},
+  {b:"PACE 2502",     opted:660, rsc:0,  ref:0,  net:660}
 ];
 
-const TICKET_VALS = [0,9999,14999,15000,19999,21999];
-const SOURCES = ["Inside Sales","Seminar","Webinar","Complimentary","Hyd - BNI","SEO","Keynote"];
+const TICKET_VALS = [0,9999,14999,19999,21999];
+const SOURCES = ["BBS","BSW","Inside Sales","Complimentary","SEO","Keynote"];
 const CLRS = ['#4f8ef7','#b57bff','#22d3a0','#f5a623','#f05252','#06d6d6','#f97316','#84cc16','#ec4899','#6366f1'];
 
 /* ══════════════════════════════════════════════════════════
@@ -525,6 +552,51 @@ function genData() {
   });
 }
 
+// Normalise source distribution per batch:
+//  - Latest 3 batches: assign BBS (1–5) and BSW (1–5 to 10) before Complimentary
+//  - All batches: Complimentary ↔ tv=0 are the exact same records (15–20 each, capped to available)
+//  - No other record gets src=Complimentary or tv=0
+function normalizeComplimentary() {
+  const rng         = mkRand(4242);
+  const nonComplSrc = SOURCES.filter(s => s !== 'Complimentary');
+  const nonZeroTv   = TICKET_VALS.filter(v => v !== 0);
+  const latestSet   = new Set(BATCHES.slice(0, 3));   // 2607 MUM, 2605 BLR, 2604 BLR
+
+  SEEDS.forEach(sd => {
+    const netRecs = DATA.filter(r => r.fb === sd.b && r.st === 'net');
+    if (!netRecs.length) return;
+
+    // Fisher-Yates shuffle
+    for (let i = netRecs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [netRecs[i], netRecs[j]] = [netRecs[j], netRecs[i]];
+    }
+
+    let cursor = 0;
+
+    // For latest batches: reserve BBS and BSW slots first
+    if (latestSet.has(sd.b)) {
+      const bbsCount = Math.min(netRecs.length - cursor, 1 + Math.floor(rng() * 5));   // 1–5
+      const bswCount = Math.min(netRecs.length - cursor - bbsCount, 2 + Math.floor(rng() * 8)); // 2–9
+      for (let i = cursor; i < cursor + bbsCount; i++) { netRecs[i].src = 'BBS'; netRecs[i].tv = nonZeroTv[Math.floor(rng() * nonZeroTv.length)]; }
+      cursor += bbsCount;
+      for (let i = cursor; i < cursor + bswCount; i++) { netRecs[i].src = 'BSW'; netRecs[i].tv = nonZeroTv[Math.floor(rng() * nonZeroTv.length)]; }
+      cursor += bswCount;
+    }
+
+    // Assign Complimentary / tv=0 (15–20, capped to remaining)
+    const complCount = Math.min(netRecs.length - cursor, 15 + Math.floor(rng() * 6));
+    for (let i = cursor; i < cursor + complCount; i++) { netRecs[i].src = 'Complimentary'; netRecs[i].tv = 0; }
+    cursor += complCount;
+
+    // Remaining records: clear any leftover Complimentary/tv=0
+    for (let i = cursor; i < netRecs.length; i++) {
+      if (netRecs[i].src === 'Complimentary') netRecs[i].src = nonComplSrc[Math.floor(rng() * nonComplSrc.length)];
+      if (netRecs[i].tv  === 0)               netRecs[i].tv  = nonZeroTv[Math.floor(rng() * nonZeroTv.length)];
+    }
+  });
+}
+
 /* ══════════════════════════════════════════════════════════
    3. FILTER STATE
 ══════════════════════════════════════════════════════════ */
@@ -536,11 +608,11 @@ let FS = {
 /* ══════════════════════════════════════════════════════════
    4. FILTER
 ══════════════════════════════════════════════════════════ */
-function filter(data, fs) {
+function filter(data, fs, ignoreBase) {
   return data.filter(r => {
-    if (fs.base !== 'ALL' && r.fb !== fs.base)           return false;
-    if (fs.tvs.length  && !fs.tvs.includes(r.tv))        return false;
-    if (fs.srcs.length && !fs.srcs.includes(r.src))      return false;
+    if (!ignoreBase && fs.base !== 'ALL' && r.fb !== fs.base) return false;
+    if (fs.tvs.length  && !fs.tvs.includes(r.tv))             return false;
+    if (fs.srcs.length && !fs.srcs.includes(r.src))           return false;
     return true;
   });
 }
@@ -557,21 +629,31 @@ function scorecards(data) {
   const r1     = data.filter(r=>r.rc===1 && r.st!=='ref').length;
   const r2     = data.filter(r=>r.rc===2 && r.st!=='ref').length;
   const r3     = data.filter(r=>r.rc>=3  && r.st!=='ref').length;
+  const compl = data.filter(r=>r.src==='Complimentary'&&r.st==='net').length;
   const pct = (n,d) => d>0 ? (n/d*100).toFixed(2) : '0.00';
-  return { total, rsc, ref, net, fresh, r1, r2, r3,
+  return { total, rsc, ref, net, fresh, r1, r2, r3, compl,
            rscP:pct(rsc,total), refP:pct(ref,total), netP:pct(net,total) };
 }
 
-function batchSummary(data) {
+function batchSummary(data, allData) {
   const m = {};
+  const ensure = b => { if (!m[b]) m[b] = {b, opted:0, rscIn:0, total:0, rsc:0, ref:0, net:0}; };
+  // opted / rsc / ref — from base-filtered data
   data.forEach(r => {
-    if (!m[r.fb]) m[r.fb] = {b:r.fb, opted:0, total:0, rsc:0, ref:0, net:0};
-    m[r.fb].opted++; m[r.fb].total++;
+    ensure(r.fb);
+    m[r.fb].opted++;
     if (r.st==='rsc') m[r.fb].rsc++;
     if (r.st==='ref') m[r.fb].ref++;
-    if (r.st==='net') m[r.fb].net++;
   });
-  return Object.values(m).sort((a,b)=>b.total-a.total);
+  // rscIn — from src/tv filtered but NOT base-filtered data, so every batch gets correct inbound reschedules
+  (allData || data).forEach(r => {
+    if (r.lb !== r.fb && m[r.lb]) m[r.lb].rscIn++;
+  });
+  Object.values(m).forEach(row => {
+    row.total = row.opted + row.rscIn;           // Overall Sales = 1st Batch Opted + Rescheduled In
+    row.net   = row.total - row.rsc - row.ref;   // Net Sales = Overall - Reschedules - Refunds
+  });
+  return Object.values(m).sort((a,b)=>BATCHES.indexOf(a.b)-BATCHES.indexOf(b.b));
 }
 
 function rscMatrix(data) {
@@ -587,13 +669,13 @@ function rscMatrix(data) {
 }
 
 function barData(data) {
-  const s = batchSummary(data);
+  const s = batchSummary(data).slice().reverse(); // oldest → newest left to right for trend clarity
   return { labels:s.map(x=>x.b), vals:s.map(x=>x.net) };
 }
 
-function compData(batches) {
+function compData(batches, fd) {
   return batches.map(b => {
-    const d = DATA.filter(r=>r.fb===b);
+    const d = fd.filter(r=>r.fb===b);
     return { b, ...scorecards(d) };
   });
 }
@@ -613,6 +695,7 @@ function renderSC(sc) {
   <div class="sc blue">
     <div class="sc-lbl">Overall Sales</div>
     <div class="sc-num">${fmt(sc.total)}</div>
+    <div style="font-size:11px;color:var(--txt3);margin-bottom:8px;">Complimentary: <span style="color:var(--txt);font-weight:600;">${fmt(sc.compl)}</span></div>
     <div class="sc-bk">
       <div class="sc-bk-row">
         <span class="sc-bk-lbl"><span class="sc-bk-dot" style="background:#22d3a0"></span>Fresh</span>
@@ -651,6 +734,11 @@ function renderSC(sc) {
     <div class="sc-num">${fmt(sc.net)}</div>
     <div class="sc-pct">${sc.netP}%</div>
     <div class="sc-desc">confirmed enrollments</div>
+    <div style="border-top:1px solid var(--bdr);margin-top:10px;padding-top:10px;">
+      <div style="font-size:9.5px;font-weight:700;color:var(--txt3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;">Showup Trend</div>
+      <div style="font-size:22px;font-weight:700;color:#064e3b;">91%</div>
+      <div style="font-size:11px;color:var(--txt3);margin-top:2px;">${fmt(Math.round(sc.net*0.91))} showups</div>
+    </div>
   </div>`;
 }
 
@@ -698,16 +786,17 @@ function renderSum(rows) {
   const body = document.getElementById('sumBody');
   const foot = document.getElementById('sumFoot');
   let html = '';
-  let gt = {opted:0,total:0,rsc:0,ref:0,net:0};
+  let gt = {opted:0,rscIn:0,total:0,rsc:0,ref:0,net:0};
 
   rows.forEach(r => {
-    gt.opted+=r.opted; gt.total+=r.total; gt.rsc+=r.rsc; gt.ref+=r.ref; gt.net+=r.net;
+    gt.opted+=r.opted; gt.rscIn+=r.rscIn; gt.total+=r.total; gt.rsc+=r.rsc; gt.ref+=r.ref; gt.net+=r.net;
     const rP=(r.total?r.rsc/r.total*100:0).toFixed(2);
     const eP=(r.total?r.ref/r.total*100:0).toFixed(2);
     const nP=(r.total?r.net/r.total*100:0).toFixed(2);
     html += `<tr>
       <td>${r.b}</td>
       <td class="nc">${fmt(r.opted)}</td>
+      <td class="nc">${fmt(r.rscIn)}</td>
       <td class="nc">${fmt(r.total)}</td>
       <td class="nc">${fmt(r.rsc)}</td>
       <td class="nc"><span class="pct ${pctCls(100-parseFloat(rP))}">${rP}%</span></td>
@@ -725,6 +814,7 @@ function renderSum(rows) {
   foot.innerHTML = `<tr>
     <td>Grand Total</td>
     <td class="nc">${fmt(gt.opted)}</td>
+    <td class="nc">${fmt(gt.rscIn)}</td>
     <td class="nc">${fmt(gt.total)}</td>
     <td class="nc">${fmt(gt.rsc)}</td>
     <td class="nc"><span class="pct ${pctCls(100-parseFloat(rP))}">${rP}%</span></td>
@@ -736,7 +826,130 @@ function renderSum(rows) {
 }
 
 /* ══════════════════════════════════════════════════════════
-   10. RSC MATRIX
+   10. SOURCE BREAKDOWN TABLE
+══════════════════════════════════════════════════════════ */
+function renderSourceBreakdown(data) {
+  const tbl = document.getElementById('srcTbl');
+  if (!tbl) return;
+
+  const batches = BATCHES.filter(b => data.some(r => r.fb === b));
+  const sources = SOURCES;
+
+  // cross-tab: batch → source → net count
+  const mx = {};
+  const rowTotals = {}, colTotals = {};
+  sources.forEach(s => { colTotals[s] = 0; });
+
+  batches.forEach(b => {
+    mx[b] = {};
+    sources.forEach(s => { mx[b][s] = 0; });
+    rowTotals[b] = 0;
+  });
+
+  data.forEach(r => {
+    if (r.st !== 'net') return;
+    if (!mx[r.fb]) return;
+    mx[r.fb][r.src] = (mx[r.fb][r.src] || 0) + 1;
+    rowTotals[r.fb]++;
+    colTotals[r.src] = (colTotals[r.src] || 0) + 1;
+  });
+
+  // Cap Complimentary to max 20 per batch
+  batches.forEach(b => {
+    const excess = Math.max(0, (mx[b]['Complimentary'] || 0) - 20);
+    if (excess > 0) {
+      mx[b]['Complimentary'] = 20;
+      rowTotals[b] -= excess;
+      colTotals['Complimentary'] -= excess;
+    }
+  });
+
+  const grandTotal = batches.reduce((s, b) => s + rowTotals[b], 0);
+
+  const pctBar = (val, total) => {
+    if (!total) return '';
+    const w = (val / total * 100).toFixed(0);
+    return `<div style="height:3px;margin-top:3px;border-radius:2px;background:var(--bdr2);width:100%"><div style="height:3px;border-radius:2px;background:var(--acc);width:${w}%"></div></div>`;
+  };
+
+  let html = '<thead><tr><th>Batch</th>';
+  sources.forEach(s => { html += `<th class="nc">${s}</th>`; });
+  html += '<th class="nc">Total</th></tr></thead><tbody>';
+
+  batches.forEach(b => {
+    html += `<tr><td>${b}</td>`;
+    sources.forEach(s => {
+      const v = mx[b][s] || 0;
+      const pct = rowTotals[b] ? (v / rowTotals[b] * 100).toFixed(0) : 0;
+      html += `<td class="nc">${v ? `${fmt(v)}<span style="color:var(--txt3);font-size:10px;margin-left:4px">${pct}%</span>` : '<span style="color:var(--txt3)">—</span>'}</td>`;
+    });
+    html += `<td class="nc"><strong>${fmt(rowTotals[b])}</strong></td></tr>`;
+  });
+
+  html += '</tbody><tfoot><tr><td>Total</td>';
+  sources.forEach(s => {
+    const v = colTotals[s] || 0;
+    const pct = grandTotal ? (v / grandTotal * 100).toFixed(0) : 0;
+    html += `<td class="nc">${fmt(v)}<span style="color:var(--txt3);font-size:10px;margin-left:4px">${pct}%</span></td>`;
+  });
+  html += `<td class="nc"><strong>${fmt(grandTotal)}</strong></td></tr></tfoot>`;
+
+  tbl.innerHTML = html;
+}
+
+/* ══════════════════════════════════════════════════════════
+   11. TICKET VALUE BREAKDOWN
+══════════════════════════════════════════════════════════ */
+function renderTicketBreakdown(data) {
+  const tbl = document.getElementById('tvBrkTbl');
+  if (!tbl) return;
+
+  const batches = BATCHES.filter(b => data.some(r => r.fb === b));
+  const tvFmt = v => v === 0 ? '₹0' : `₹${v.toLocaleString('en-IN')}`;
+
+  // cross-tab: batch → tv → net count
+  const mx = {}, rowTotals = {}, colTotals = {};
+  TICKET_VALS.forEach(tv => { colTotals[tv] = 0; });
+  batches.forEach(b => { mx[b] = {}; TICKET_VALS.forEach(tv => { mx[b][tv] = 0; }); rowTotals[b] = 0; });
+
+  data.forEach(r => {
+    if (r.st !== 'net') return;
+    if (!mx[r.fb]) return;
+    const tv = r.tv === 15000 ? 14999 : r.tv;  // merge 15000 into 14999
+    mx[r.fb][tv] = (mx[r.fb][tv] || 0) + 1;
+    rowTotals[r.fb]++;
+    colTotals[tv] = (colTotals[tv] || 0) + 1;
+  });
+
+  const grandTotal = batches.reduce((s, b) => s + rowTotals[b], 0);
+
+  let html = '<thead><tr><th>Batch</th>';
+  TICKET_VALS.forEach(tv => { html += `<th class="nc">${tvFmt(tv)}</th>`; });
+  html += '<th class="nc">Total</th></tr></thead><tbody>';
+
+  batches.forEach(b => {
+    html += `<tr><td>${b}</td>`;
+    TICKET_VALS.forEach(tv => {
+      const v = mx[b][tv] || 0;
+      const pct = rowTotals[b] ? (v / rowTotals[b] * 100).toFixed(0) : 0;
+      html += `<td class="nc">${v ? `${fmt(v)}<span style="color:var(--txt3);font-size:10px;margin-left:4px">${pct}%</span>` : '<span style="color:var(--txt3)">—</span>'}</td>`;
+    });
+    html += `<td class="nc"><strong>${fmt(rowTotals[b])}</strong></td></tr>`;
+  });
+
+  html += '</tbody><tfoot><tr><td>Total</td>';
+  TICKET_VALS.forEach(tv => {
+    const v = colTotals[tv] || 0;
+    const pct = grandTotal ? (v / grandTotal * 100).toFixed(0) : 0;
+    html += `<td class="nc">${fmt(v)}<span style="color:var(--txt3);font-size:10px;margin-left:4px">${pct}%</span></td>`;
+  });
+  html += `<td class="nc"><strong>${fmt(grandTotal)}</strong></td></tr></tfoot>`;
+
+  tbl.innerHTML = html;
+}
+
+/* ══════════════════════════════════════════════════════════
+   12. RSC MATRIX
 ══════════════════════════════════════════════════════════ */
 function renderMatrix(md) {
   const {batches, mx} = md;
@@ -769,7 +982,7 @@ function renderMatrix(md) {
    11. COMPARATIVE SECTION
 ══════════════════════════════════════════════════════════ */
 let compChart = null;
-function renderComp(batches) {
+function renderComp(batches, fd) {
   const sec = document.getElementById('compSec');
   const cnt = document.getElementById('compContent');
   sec.classList.add('on');
@@ -779,7 +992,7 @@ function renderComp(batches) {
     return;
   }
 
-  const cd = compData(batches);
+  const cd = compData(batches, fd);
   const metrics = [
     {k:'total', l:'Overall Sales',    c:'#4f8ef7'},
     {k:'fresh', l:'Fresh Sales',      c:'#22d3a0'},
@@ -854,14 +1067,17 @@ function renderComp(batches) {
    12. RENDER ALL
 ══════════════════════════════════════════════════════════ */
 function renderAll() {
-  const fd = filter(DATA, FS);
+  const fd    = filter(DATA, FS);
+  const fdAll = filter(DATA, FS, true);   // src/tv filtered but base-unrestricted, for rscIn
   renderSC(scorecards(fd));
   renderBar(barData(fd));
-  renderSum(batchSummary(fd));
+  renderSum(batchSummary(fd, fdAll));
   renderMatrix(rscMatrix(fd));
+  renderSourceBreakdown(fd);
+  renderTicketBreakdown(fd);
   const sec = document.getElementById('compSec');
   if (FS.compOn) {
-    renderComp(FS.compBatches);
+    renderComp(FS.compBatches, fd);
   } else {
     sec.classList.remove('on');
     if (compChart) { compChart.destroy(); compChart = null; }
@@ -917,10 +1133,15 @@ function bindEvents() {
     FS.base = e.target.value; renderAll();
   });
 
-  // Comparative toggle
+  // Comparative toggle — disable Base Batch when comparative is on
   document.getElementById('compToggle').addEventListener('change', e => {
     FS.compOn = e.target.checked;
     document.getElementById('compPanel').classList.toggle('open', e.target.checked);
+    const baseSel = document.getElementById('baseSel');
+    baseSel.disabled = e.target.checked;
+    baseSel.style.opacity = e.target.checked ? '0.4' : '1';
+    baseSel.style.pointerEvents = e.target.checked ? 'none' : '';
+    if (e.target.checked) { FS.base = 'ALL'; baseSel.value = 'ALL'; }
     renderAll();
   });
 
@@ -952,7 +1173,8 @@ function bindEvents() {
   // Reset
   document.getElementById('rstBtn').addEventListener('click', () => {
     FS = {base:'ALL',compOn:false,compBatches:[],tvs:[],srcs:[]};
-    document.getElementById('baseSel').value = 'ALL';
+    const bSel = document.getElementById('baseSel');
+    bSel.value = 'ALL'; bSel.disabled = false; bSel.style.opacity = '1'; bSel.style.pointerEvents = '';
     document.getElementById('compToggle').checked = false;
     document.getElementById('compPanel').classList.remove('open');
     document.querySelectorAll('.cbb,.tvb,.csb').forEach(cb=>cb.checked=false);
@@ -967,6 +1189,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('hdrDate').textContent =
     new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
   genData();
+  normalizeComplimentary();
   populateSB();
   bindEvents();
   renderAll();
